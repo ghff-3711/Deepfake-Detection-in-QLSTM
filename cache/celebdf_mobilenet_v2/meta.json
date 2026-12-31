@@ -1,0 +1,5 @@
+{
+ "backbone": "mobilenet_v2",
+ "feat_dim": 1280,
+ "frames": 16
+}
