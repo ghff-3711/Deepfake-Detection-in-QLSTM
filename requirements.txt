@@ -1,0 +1,12 @@
+# Install torch/torchvision first from https://pytorch.org (pick the CUDA build if you have an NVIDIA GPU),
+# then: pip install -r requirements.txt
+torch>=2.1
+torchvision>=0.16
+pennylane>=0.35
+opencv-python
+# facenet-pytorch pins an old torch; install it separately with:
+#   pip install facenet-pytorch --no-deps
+scikit-learn
+tqdm
+pillow
+numpy

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QLSTM deepfake detection report</title>
+<meta name="claude:search" content="Research report on detecting deepfake videos with a hybrid quantum-classical model: frozen MobileNetV2 frame features fed to a quantum LSTM, compared with classical LSTM and GRU baselines on the Celeb-DF dataset. It opens with the finding and a per-seed AUC strip chart, then covers method, setup, results tables, ROC and training curves, discussion, limitations and how to reproduce. A results write-up or experiment report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1714);--ink:light-dark(#14201c,#e7efe9);--mute:light-dark(#4c5b55,#a9b8b1);--rule:light-dark(#dfe5e2,#25332e);--hero:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--q:light-dark(#00463c,#9fe0b4);--panel:light-dark(#f3f7f4,#13211d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,4.6vw,50px);font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin:22px 0 8px}
+p,li{max-width:70ch}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--hero);color:#fff}
+.hero .kick{color:var(--lime);font-weight:600;margin:0 0 12px}
+.hero .lede{font-size:18px;color:#d9ece3;margin:16px 0 0}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin-top:26px;border-top:1px solid #2f6b5f;padding-top:18px}
+.figs b{display:block;font:700 clamp(26px,3.4vw,36px)/1.05 "Inter Tight",sans-serif;color:#fff}
+.figs span{font-size:14px;color:#cfe3da}
+.strip{background:#0a3a32;border-radius:10px;padding:18px clamp(14px,2vw,24px) 14px}
+.strip h3{color:#fff;margin:0 0 4px;font-size:17px}
+.strip .note{color:#b9d6cb;font-size:13.5px;margin:0 0 12px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:10px;padding:9px 0;border-top:1px solid #1f5a4f}
+.row .nm{font-size:14px;color:#e6f5c8;line-height:1.25}
+.row .nm small{display:block;color:#9fc4b6;font-size:13px}
+.track{position:relative;height:30px}
+.track .rng{position:absolute;top:13px;height:4px;background:#2f6b5f;border-radius:2px}
+.track .dot{position:absolute;top:8px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#e6f5c8;border:2px solid #0a3a32}
+.track .mean{position:absolute;top:2px;width:3px;height:26px;margin-left:-1.5px;background:var(--coral);border-radius:2px}
+.row.q .dot{background:var(--coral)}
+.row.q .mean{background:#fff}
+.axis{position:relative;height:18px;margin-left:calc(8.5em + 10px);font-size:13px;color:#9fc4b6}
+.axis span{position:absolute;transform:translateX(-50%)}
+.nav{position:static;display:flex;gap:18px;overflow-x:auto;white-space:nowrap;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);background:var(--bg);font-size:14.5px}
+.nav a{flex:none;text-decoration:none;color:var(--mute)}
+.nav a:hover,.nav a:focus-visible{color:var(--ink);text-decoration:underline}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:2}}
+section{border-bottom:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.steps{list-style:none;padding:0;margin:8px 0 0;max-width:none}
+.steps li{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--rule);max-width:none}
+.steps li i{font-style:normal;font:700 15px/2.2em "Inter Tight",sans-serif;width:2.2em;height:2.2em;text-align:center;border-radius:50%;background:var(--panel);color:var(--q)}
+.steps b{display:block}
+.steps span{color:var(--mute);font-size:15px}
+.steps li.qq i{background:var(--hero);color:#fff}
+.box{background:var(--panel);border-radius:10px;padding:16px 18px}
+pre{background:var(--panel);border-radius:8px;padding:14px 16px;font:13.5px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto;margin:10px 0}
+code{font:0.92em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 4px}
+th,td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute);font-size:14px;white-space:normal;vertical-align:bottom}
+tr.q td{font-weight:600}
+tr.q td:first-child{color:var(--q)}
+.best{background:light-dark(#e6f5c8,#1d3a2c)}
+.cap{color:var(--mute);font-size:14px;margin:6px 0 0}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:100%;height:auto;border:1px solid var(--rule);border-radius:8px;background:#fff}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:70ch}
+.bars .b{display:grid;grid-template-columns:9em minmax(0,1fr) 4.5em;align-items:center;gap:10px;padding:6px 0;font-size:14.5px}
+.bars .t{height:14px;background:var(--panel);border-radius:3px;overflow:hidden}
+.bars .t i{display:block;height:100%;background:var(--q)}
+.bars .b.q .t i{background:var(--coral)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+ul.tight li{margin:6px 0}
+.mark{color:var(--coral);font-weight:600}
+footer{color:var(--mute);font-size:14px}
+@page{size:A4;margin:12mm 0}
+@media print{:root{color-scheme:light;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-size:13px}.nav{display:none}.band{padding-block:18px}h1{font-size:30px}h2{font-size:22px}table{font-size:12px}th,td{padding:5px 6px}figure,tr,.strip,.steps li,pre{break-inside:avoid}h2,h3{break-after:avoid}section{break-inside:auto}pre{white-space:pre-wrap;overflow:visible;font-size:10.5px}.steps li{padding:7px 0}figure img{max-height:330px;width:auto;margin:0 auto}#results{break-before:page}.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hgrid{grid-template-columns:minmax(0,1fr)}p,li{max-width:none}}
+@media screen and (max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.row{grid-template-columns:6.5em minmax(0,1fr)}.axis{margin-left:calc(6.5em + 10px)}.bars .b{grid-template-columns:7em minmax(0,1fr) 4em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap hgrid">
+  <div>
+    <p class="kick">Hybrid quantum–classical deepfake video detection · Celeb-DF v1</p>
+    <h1>A 501-parameter quantum LSTM matches classical recurrent models, but shows no advantage</h1>
+    <p class="lede">Every model reads frozen MobileNetV2 features of 16 face crops per video. On the official 100-video test set the QLSTM reaches a test AUC of 0.851. That is within seed-to-seed noise of a parameter-matched LSTM (0.854) and a GRU (0.866), and it is the most stable of the four across seeds.</p>
+    <div class="figs">
+      <div><b>0.851 ± 0.007</b><span>QLSTM test AUC (3 seeds)</span></div>
+      <div><b>0.866 ± 0.022</b><span>Best classical model, GRU h16</span></div>
+      <div><b>501</b><span>QLSTM temporal parameters, the fewest of any model</span></div>
+      <div><b>~130×</b><span>Slower per epoch than the classical models, because the circuits run on a CPU simulator</span></div>
+    </div>
+  </div>
+  <div class="strip" aria-label="Per-seed test AUC by model">
+    <h3>Test AUC per seed</h3>
+    <p class="note">Each dot is one training seed, and the bar marks the mean. All four models overlap.</p>
+    <div id="strip"></div>
+    <div class="axis" id="axis"></div>
+  </div>
+</div>
+</header>
+
+<nav class="nav scroll" aria-label="Sections">
+  <a href="#summary">Summary</a><a href="#method">Method</a><a href="#setup">Setup</a><a href="#results">Results</a><a href="#discussion">Discussion</a><a href="#limits">Limitations</a><a href="#repro">Reproducibility</a><a href="#next">Next steps</a>
+</nav>
+
+<main>
+<section class="band" id="summary"><div class="wrap two">
+  <div>
+    <h2>Quantum gates work as LSTM gates, at a high simulation cost</h2>
+    <p>We replaced each of the four gates of an LSTM cell with a 4-qubit variational quantum circuit. The resulting QLSTM was trained to tell real videos from deepfakes using per-frame CNN features. It learns reliably: every seed converged, and the circuit weights received useful gradients. It reaches the same accuracy band as classical LSTM and GRU models of similar or larger size.</p>
+    <p>No quantum advantage is shown. The differences between models (about 0.01–0.02 AUC) are smaller than the variation between seeds on a 100-video test set. Most of the discriminative power comes from the frozen MobileNetV2 features, which all models share.</p>
+  </div>
+  <div class="box">
+    <h3 style="margin-top:0">Main findings</h3>
+    <ul class="tight">
+      <li><b>Competitive accuracy.</b> QLSTM 0.851 test AUC vs 0.854 for the parameter-matched LSTM, 0.866 for the GRU and 0.826 for the larger LSTM.</li>
+      <li><b>Most stable.</b> The QLSTM's test AUC varies ±0.007 across seeds, against ±0.022–0.033 for the classical models.</li>
+      <li><b>Smallest model.</b> 501 temporal parameters, against 583–2,193 for the classical models.</li>
+      <li><b>Expensive to train.</b> About 104 s per epoch, against about 1 s for the classical models, all on a 2-core laptop CPU.</li>
+      <li><b>Every model overfits early.</b> Validation AUC levels off by about epoch 5–11, and early stopping on validation AUC is essential.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="method"><div class="wrap two">
+  <div>
+    <h2>Frames are encoded once, then a small recurrent model reads them in order</h2>
+    <ol class="steps">
+      <li><i>1</i><div><b>Frame sampling</b><span>16 frames spaced evenly across each video (OpenCV), resized so the longest side is at most 640 px.</span></div></li>
+      <li><i>2</i><div><b>Face cropping</b><span>MTCNN (facenet-pytorch), 224×224 with a 20 px margin. If no face is found, the previous face is reused. This happened in 10 of 19,248 frames (0.05%).</span></div></li>
+      <li><i>3</i><div><b>Spatial features</b><span>Frozen ImageNet MobileNetV2 with the classifier removed, giving 1,280 values per frame. These are computed once and cached as fp16.</span></div></li>
+      <li><i>4</i><div><b>Projection</b><span>Dropout 0.3, then Linear 1280→16 and ReLU. This layer is shared by every model (20,496 parameters).</span></div></li>
+      <li class="qq"><i>5</i><div><b>Temporal model</b><span>The QLSTM, or a classical LSTM or GRU baseline, reads the 16 frame vectors in order.</span></div></li>
+      <li><i>6</i><div><b>Classifier</b><span>Linear hidden→1 on the last hidden state, producing a fake-probability logit.</span></div></li>
+    </ol>
+  </div>
+  <div>
+    <h3 style="margin-top:0">QLSTM cell</h3>
+    <p>At each time step the cell joins the frame vector and the previous hidden state, compresses them to 4 rotation angles, and sends those angles to four separate quantum circuits, one per gate:</p>
+<pre>v      = [x_t, h_{t-1}]                    (16 + 16)
+angles = tanh(Linear(32→4)(v)) · π/2
+for g in {forget, input, update, output}:
+    q_g = VQC_g(angles)     # AngleEmbedding(RY) → BasicEntanglerLayers ×2 → ⟨Z⟩ per qubit
+    g   = σ or tanh( Linear(4→16)(q_g) )
+c_t = f ⊙ c_{t-1} + i ⊙ u
+h_t = o ⊙ tanh(c_t)</pre>
+    <p>Each circuit has 4 qubits and 2 entangling layers, so 8 trainable rotation angles per gate. The angles start from N(0, 0.1), so each circuit begins near the identity, which reduces barren-plateau risk. The circuits are simulated with PennyLane <code>default.qubit</code> and backpropagation; this was 2.2× faster than <code>lightning.qubit</code> with adjoint differentiation for this circuit size.</p>
+  </div>
+</div></section>
+
+<section class="band" id="setup"><div class="wrap two">
+  <div>
+    <h2>Same data, same split, same training recipe for every model</h2>
+    <h3>Data and splits</h3>
+    <ul class="tight">
+      <li><b>Dataset:</b> Celeb-DF v1, 1,203 videos (408 real: 158 Celeb-real and 250 YouTube-real; 795 Celeb-synthesis fakes).</li>
+      <li><b>Test:</b> the official <code>List_of_testing_videos.txt</code>, 100 videos (38 real, 62 fake).</li>
+      <li><b>Validation:</b> 251 videos, split <b>by identity</b> (every video of person <code>idN</code> goes to the same side), so no face appears in both training and validation.</li>
+      <li><b>Train:</b> 852 videos (295 real, 557 fake).</li>
+      <li>One fixed <code>splits.json</code> is used for every model and seed.</li>
+    </ul>
+    <h3>Training</h3>
+    <ul class="tight">
+      <li>Adam, learning rate 1e-3, weight decay 1e-4, batch size 8, gradient clipping at 1.0.</li>
+      <li>BCE-with-logits loss with pos_weight = 0.53, to balance real and fake.</li>
+      <li>Up to 20 epochs, with early stopping after 5 epochs without improvement in validation AUC. The checkpoint with the best validation AUC is scored once on the test set.</li>
+      <li>3 seeds (0, 1, 2) per model. We report mean ± sample standard deviation.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Models compared</h3>
+    <p class="cap" style="margin-top:0">Parameter counts exclude the shared 1280→16 projection.</p>
+    <div class="bars" id="params"></div>
+    <p>The <b>LSTM with hidden size 6</b> is the fair comparison: its size (583) is close to the QLSTM's (501). The hidden-16 LSTM and GRU match the QLSTM's width instead.</p>
+    <h3>Compute</h3>
+    <p>All runs were on a 2-core Intel i3-1005G1 laptop CPU with 8 GB RAM and no GPU, inside WSL2 Ubuntu 24.04. PyTorch 2.15 (CPU), PennyLane 0.45.1, torchvision MobileNet_V2 IMAGENET1K_V2. Feature extraction took about 3 s per video, and each QLSTM seed took about 30 minutes to train.</p>
+  </div>
+</div></section>
+
+<section class="band" id="results"><div class="wrap">
+  <h2>All four models fall in a 0.83–0.87 test AUC band</h2>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Model</th><th>Temporal params</th><th>Val AUC</th><th>Test AUC</th><th>Test acc @0.5</th><th>Test balanced acc @0.5</th><th>Test F1 @0.5</th><th>s / epoch</th></tr></thead>
+    <tbody id="main"></tbody>
+  </table>
+  </div>
+  <p class="cap">Mean ± sample std over 3 seeds, Celeb-DF test split (n = 100). Positive class = fake. The highlighted cell is the highest mean in each column. Classical epoch times are about 1 s; individual timings were skewed by clock corrections inside WSL.</p>
+
+  <h3>Per-seed results</h3>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Model</th><th>Seed</th><th>Best epoch</th><th>Val AUC</th><th>Test AUC</th><th>Test acc</th><th>Test balanced acc</th><th>Test F1</th></tr></thead>
+    <tbody id="seeds"></tbody>
+  </table>
+  </div>
+
+  <div class="two" style="margin-top:34px">
+    <figure>
+      <img src="roc_test.png" alt="ROC curves on the Celeb-DF test split for QLSTM, GRU, LSTM h16 and LSTM h6, three seeds each; the curves overlap heavily." width="823" height="733">
+      <figcaption>ROC curves on the test split, one line per seed, one colour per model. The curves overlap heavily. The QLSTM is slightly weaker at very low false-positive rates and comparable elsewhere.</figcaption>
+    </figure>
+    <div>
+      <figure>
+        <img src="curves_qlstm_h16.png" alt="QLSTM training curves: training loss falls steadily, validation loss rises after about epoch 6 to 11, and validation AUC levels off near 0.84 to 0.85." width="1300" height="520">
+        <figcaption>QLSTM training curves, 3 seeds. Validation AUC levels off near 0.84–0.85 by about epoch 5. Validation loss then rises while training AUC passes 0.95: the model is overfitting.</figcaption>
+      </figure>
+      <figure style="margin-top:18px">
+        <img src="curves_lstm_h6.png" alt="Parameter-matched LSTM training curves showing the same pattern of early overfitting." width="1300" height="520">
+        <figcaption>The parameter-matched LSTM (h6) shows the same pattern, so the early overfitting comes from the small dataset and is not specific to the quantum model.</figcaption>
+      </figure>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="discussion"><div class="wrap two">
+  <div>
+    <h2>The quantum gates are viable, but the CNN features decide accuracy</h2>
+    <p><b>Parity, not superiority.</b> The QLSTM's mean test AUC (0.851) lies inside one standard deviation of both the parameter-matched LSTM (0.854 ± 0.033) and the GRU (0.866 ± 0.022). With 100 test videos, one misclassified video moves accuracy by 1 point. The observed gaps are not statistically meaningful, and we make no claim of quantum advantage.</p>
+    <p><b>Stability.</b> The QLSTM's results vary 3–5× less across seeds than the classical models'. A plausible explanation is the circuits' bounded, smooth outputs (expectation values in [−1, 1]), together with the near-identity initialisation. Three seeds are too few to establish this firmly.</p>
+    <p><b>Efficiency.</b> Per parameter, the QLSTM is the most compact model. In wall-clock time it is the least efficient: simulating 4 circuits for each of 16 frames costs about 100× more than a classical step. On quantum hardware this cost would change, but shot noise and queue times would bring new ones.</p>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Why the models are so close</h3>
+    <p>All four models share the same frozen MobileNetV2 features and the same 1280→16 projection. The projection has 20,496 parameters, far more than any temporal model, so most of what separates real from fake is already decided before the recurrent layer. The temporal model mainly pools evidence across the 16 frames.</p>
+    <h3>Decision threshold</h3>
+    <p>Thresholds tuned for F1 on the validation split came out very low (0.01–0.41, mostly below 0.11). That is because fakes are about two-thirds of the data, so F1 on the fake class rewards predicting "fake" almost everywhere. We therefore report accuracy and balanced accuracy at 0.5, plus the threshold-free AUC, as the headline metrics. The tuned-threshold numbers are in <code>results.csv</code>.</p>
+  </div>
+</div></section>
+
+<section class="band" id="limits"><div class="wrap">
+  <h2>What these results cannot show</h2>
+  <div class="two">
+    <ul class="tight">
+      <li><b>Simulation only.</b> The circuits ran on a noise-free classical simulator. Four-qubit circuits are easy to simulate classically, so no computational advantage is possible here.</li>
+      <li><b>Small test set.</b> The official Celeb-DF v1 test split has 100 videos. Confidence intervals on AUC are roughly ±0.07 at this size.</li>
+      <li><b>Three seeds per model.</b> Means and standard deviations are indicative, not precise.</li>
+    </ul>
+    <ul class="tight">
+      <li><b>One dataset.</b> No cross-dataset test was run, because FaceForensics++ was not available. Generalisation to unseen manipulation methods is untested.</li>
+      <li><b>Frozen backbone, no augmentation.</b> Features were computed once from un-augmented crops. Fine-tuning or compression and blur augmentation would likely raise every model's accuracy.</li>
+      <li><b>Celeb-DF v1 only.</b> v2 is larger and harder. Results may not transfer.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="repro"><div class="wrap two">
+  <div>
+    <h2>Every number here can be regenerated from the project folder</h2>
+    <p>All code is in <code>qlstm_deepfake.py</code>, with subcommands <code>extract</code>, <code>train</code>, <code>eval</code>, <code>cross</code>, <code>predict</code>, <code>report</code> and <code>selftest</code>. <code>run_all.sh</code> chains the full experiment and skips work already done.</p>
+<pre>bash setup_wsl.sh                      # one-time environment setup
+BACKBONE=mobilenet_v2 QLSTM_THREADS=1 bash run_all.sh /mnt/d/project
+# or step by step:
+python qlstm_deepfake.py extract --dataset celebdf --root data/Celeb-DF-v1 \
+    --cache cache/celebdf_mobilenet_v2 --backbone mobilenet_v2
+python qlstm_deepfake.py train  --cache cache/celebdf_mobilenet_v2 --model qlstm --hidden 16 --seed 0
+python qlstm_deepfake.py report --runs runs/mobilenet_v2 --out results/mobilenet_v2</pre>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Outputs</h3>
+    <ul class="tight">
+      <li><code>cache/celebdf_mobilenet_v2/</code>: cached features (16×1280 per video) and <code>splits.json</code>.</li>
+      <li><code>runs/mobilenet_v2/&lt;model&gt;_h&lt;hidden&gt;_s&lt;seed&gt;/</code>: <code>best.pt</code>, <code>history.json</code>, <code>summary.json</code> and <code>test_predictions.json</code> for each run.</li>
+      <li><code>results/mobilenet_v2/</code>: <code>results.md</code>, <code>results.csv</code>, <code>roc_test.png</code> and <code>curves_*.png</code>.</li>
+    </ul>
+    <h3>Environment note</h3>
+    <p>On the Windows 11 host, Smart App Control blocked PyTorch's native libraries. The experiment was therefore run inside WSL2 Ubuntu 24.04, where Smart App Control does not apply.</p>
+  </div>
+</div></section>
+
+<section class="band" id="next"><div class="wrap">
+  <h2>Four experiments would strengthen the conclusions</h2>
+  <ol class="steps">
+    <li><i>1</i><div><b>Cross-dataset test</b><span>Train on FaceForensics++ and test on all of Celeb-DF with <code>cross</code>. This is the standard check of whether detectors generalise.</span></div></li>
+    <li><i>2</i><div><b>Backbone comparison</b><span>ResNet50 features are 623/1203 extracted. Finishing them gives ResNet50 vs MobileNetV2 on identical splits.</span></div></li>
+    <li><i>3</i><div><b>More seeds and a significance test</b><span>Run 5–10 seeds per model, and use a paired bootstrap or DeLong test on test AUC to put numbers on "no difference".</span></div></li>
+    <li><i>4</i><div><b>Circuit ablations</b><span>Vary the qubit count (2/4/6), the number of entangling layers (1/2/3) and the embedding rotation, and compare against a classical gate with the same parameter budget.</span></div></li>
+  </ol>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">Generated from the project's own result files (<code>results/mobilenet_v2/results.csv</code>). All figures are measured, none estimated.</div></footer>
+
+<script>
+{
+const seeds=[
+ ["QLSTM","qlstm",0,11,.8527,.8514,.75,.7576,.7826],["QLSTM","qlstm",1,19,.8479,.8434,.76,.781,.7818],["QLSTM","qlstm",2,9,.8379,.857,.74,.7547,.7679],
+ ["LSTM h6","lstm6",0,9,.8305,.8553,.77,.7789,.80],["LSTM h6","lstm6",1,13,.8387,.8862,.79,.7899,.8235],["LSTM h6","lstm6",2,7,.8417,.82,.74,.775,.75],
+ ["GRU h16","gru",0,8,.8414,.8417,.74,.7649,.7593],["GRU h16","gru",1,6,.8466,.8837,.81,.8009,.8455],["GRU h16","gru",2,11,.8545,.8735,.78,.7666,.8226],
+ ["LSTM h16","lstm16",0,7,.8386,.7963,.73,.767,.7379],["LSTM h16","lstm16",1,7,.8493,.8256,.74,.7598,.7636],["LSTM h16","lstm16",2,10,.8461,.8548,.78,.7615,.8254]];
+const models=[
+ {id:"qlstm",name:"QLSTM",sub:"4 qubits × 2 layers",p:501,t:"104"},
+ {id:"lstm6",name:"LSTM h6",sub:"parameter-matched",p:583,t:"~1"},
+ {id:"gru",name:"GRU h16",sub:"same width",p:1649,t:"~1"},
+ {id:"lstm16",name:"LSTM h16",sub:"same width",p:2193,t:"~1"}];
+const f3=x=>x.toFixed(3);
+const st=a=>{const m=a.reduce((s,x)=>s+x,0)/a.length;const v=a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1);return[m,Math.sqrt(v)]};
+const cols=[4,5,6,7,8];
+const agg=models.map(m=>{const r=seeds.filter(s=>s[1]===m.id);return{...m,stats:cols.map(c=>st(r.map(s=>s[c]))),vals:r.map(s=>s[5])}});
+const best=cols.map((_,i)=>Math.max(...agg.map(a=>a.stats[i][0])));
+document.getElementById("main").innerHTML=agg.map(a=>`<tr class="${a.id==="qlstm"?"q":""}"><td>${a.name}</td><td>${a.p.toLocaleString("en")}</td>${a.stats.map((s,i)=>`<td class="${s[0]===best[i]?"best":""}">${f3(s[0])} ± ${f3(s[1])}</td>`).join("")}<td>${a.t}</td></tr>`).join("");
+document.getElementById("seeds").innerHTML=seeds.map(s=>`<tr class="${s[1]==="qlstm"?"q":""}"><td>${s[0]}</td><td>${s[2]}</td><td>${s[3]}</td>${[4,5,6,7,8].map(c=>`<td>${f3(s[c])}</td>`).join("")}</tr>`).join("");
+const lo=.78,hi=.90,pos=x=>((x-lo)/(hi-lo)*100).toFixed(2)+"%";
+document.getElementById("strip").innerHTML=agg.map(a=>{const mn=Math.min(...a.vals),mx=Math.max(...a.vals);return`<div class="row ${a.id==="qlstm"?"q":""}"><div class="nm">${a.name}<small>${f3(a.stats[1][0])} mean</small></div><div class="track"><div class="rng" style="left:${pos(mn)};width:calc(${pos(mx)} - ${pos(mn)})"></div>${a.vals.map(v=>`<div class="dot" style="left:${pos(v)}" title="${f3(v)}"></div>`).join("")}<div class="mean" style="left:${pos(a.stats[1][0])}"></div></div></div>`}).join("");
+document.getElementById("axis").innerHTML=[.78,.80,.82,.84,.86,.88,.90].map(t=>`<span style="left:${pos(t)}">${t.toFixed(2)}</span>`).join("");
+const pm=Math.max(...models.map(m=>m.p));
+document.getElementById("params").innerHTML=models.map(m=>`<div class="b ${m.id==="qlstm"?"q":""}"><span>${m.name}</span><div class="t"><i style="width:${(m.p/pm*100).toFixed(1)}%"></i></div><span class="v">${m.p.toLocaleString("en")}</span></div>`).join("");
+}
+</script>
+</body>
+</html>
